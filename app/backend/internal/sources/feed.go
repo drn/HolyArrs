@@ -24,7 +24,7 @@ const (
 	SettingMissingBetter = "missing_search_better"
 	// SettingRespectsGate makes bulk searches skip Slots that are not out yet.
 	SettingRespectsGate = "bulk_search_respects_gate"
-	// SettingBulkCap is the most Slots one bulk search asked by a person queues.
+	// SettingBulkCap is the most searches one bulk search asked by a person queues.
 	SettingBulkCap = "bulk_search_cap"
 	// defaultBulkCap is used when SettingBulkCap is unset or not a positive number.
 	defaultBulkCap = 500
@@ -427,7 +427,7 @@ func (s *Searcher) HandleGrabHeld(ctx context.Context, r *jobs.Run) error {
 }
 
 // HandleSearchMissing queues a search for Slots still looking, least recently searched first.
-// The scheduled run takes up to missing_search_count wanted Slots, plus better_wanted ones when missing_search_better is on. A person can pass which ("missing" or "better") to search the whole list up to bulk_search_cap. Slots not out yet are skipped while bulk_search_respects_gate is on.
+// The scheduled run queues up to missing_search_count searches for wanted Slots, and better_wanted ones when missing_search_better is on; a season or album counts once, however many episodes or tracks it misses. A person can pass which ("missing" or "better") to search the whole list up to bulk_search_cap. Slots not out yet are skipped while bulk_search_respects_gate is on.
 func (s *Searcher) HandleSearchMissing(ctx context.Context, r *jobs.Run) error {
 	if s.sourcesOff(r) {
 		return nil
@@ -525,7 +525,7 @@ func (s *Searcher) HandleSearchMissing(ctx context.Context, r *jobs.Run) error {
 		return err
 	}
 	held = append(held, later...)
-	list, err := missingSlots(ctx, db, filter, shows, music, askTitles, held, limit)
+	list, err := missingSlots(ctx, db, filter, shows, music, askTitles, held, few, limit)
 	if err != nil {
 		return err
 	}
@@ -535,11 +535,10 @@ func (s *Searcher) HandleSearchMissing(ctx context.Context, r *jobs.Run) error {
 	}
 
 	// Episodes of one season in one Version are searched together as a season when there are several. A single one gets an episode search, and so do the next few of a show that takes a few at a time.
-	type seasonKey struct{ part, ver int64 }
 	perSeason := map[seasonKey]int{}
 	for _, f := range list {
-		if f.kind == "show" && f.part > 0 && !few[f.ver] {
-			perSeason[seasonKey{f.part, f.ver}]++
+		if k, together := f.searchedTogether(few); together && f.kind == "show" {
+			perSeason[k]++
 		}
 	}
 	queued, seasons, albums := 0, 0, 0

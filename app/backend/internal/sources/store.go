@@ -291,44 +291,6 @@ func packComingSlots(ctx context.Context, db *sql.DB) (map[int64]bool, error) {
 	return out, rows.Err()
 }
 
-// missingSlot is a Slot a missing search will queue a search for.
-type missingSlot struct {
-	id, part, ver int64
-	kind          string
-}
-
-// missingSlots lists the Slots to search, least recently searched first, up
-// to limit (a negative limit lists all), leaving out the Titles in skipTitles
-// (given as id text) because their own search covers them, and the Slots in
-// held, which their own search would skip.
-func missingSlots(ctx context.Context, db *sql.DB, f missingFilter, shows, music bool, skipTitles []string, held []int64, limit int) ([]missingSlot, error) {
-	q := `SELECT s.id, t.kind, COALESCE(i.part_id, 0), s.version_id` + f.from()
-	if len(skipTitles) > 0 {
-
-		// Their own search covers them, so the cap goes to the rest.
-		q += ` AND t.id NOT IN (` + strings.Join(skipTitles, ", ") + `)`
-	}
-	q += notHeld(held)
-	q += ` ORDER BY i.last_searched_at IS NOT NULL, i.last_searched_at, s.id`
-	if limit >= 0 {
-		q += " LIMIT " + strconv.Itoa(limit)
-	}
-	rows, err := db.QueryContext(ctx, q, f.args(shows, music)...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []missingSlot
-	for rows.Next() {
-		var s missingSlot
-		if err := rows.Scan(&s.id, &s.kind, &s.part, &s.ver); err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
-}
-
 // refuseHeldDangerousTx refuses a Release that was still held when its files
 // turned out to be a program, and returns how many rows changed.
 func refuseHeldDangerousTx(tx *sql.Tx, releaseID int64, now time.Time, by domain.Actor) (int64, error) {
