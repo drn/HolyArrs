@@ -103,6 +103,7 @@ func TestHandleSearchMissing_LimitCountsSearches(t *testing.T) {
 		VALUES ('what_to_pick', 'bulk_search_cap', '2', '2026-01-01T00:00:00Z', '{}', '2026-01-01T00:00:00Z', '{}')`)
 	run("0", map[string]any{"which": "missing"}, 7, 2, 0, 2)
 	// Episodes of a show that takes a few at a time each count.
+	sr.PackReady = func(context.Context, []string) bool { return true }
 	exec(t, f.fixture, "UPDATE titles SET pack_window = 2 WHERE id = ?", f.titleID)
 	searchedOn(t, f.fixture, "2019-01-01T00:00:00Z", f.slots["S01E01"], f.slots["S01E02"])
 	run("2", nil, 2, 2, 0, 0)
